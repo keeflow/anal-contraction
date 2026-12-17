@@ -63,129 +63,207 @@ class SoundEngine {
 const sound = new SoundEngine();
 
 /* ===================== 卡点背景音乐引擎 ===================== */
-// 事件驱动： percussion 直接由锻炼的「收紧/放松」节拍触发，保证严格卡点。
-// 另有一条持续 pad 铺底 + 贝斯律动，随关卡换调（C → D → F）。
+// 事件驱动编曲：每个「收紧/放松」phase 到来时，用 AudioContext 精确时钟在
+// 该时间窗内铺满一串 16 分音符（底鼓/拍手/踩镲/贝斯/和弦 stab/琶音），
+// 因此律动丰富又与锻炼节拍严格对齐，绝不漂移。三关逐级升能量。
 class MusicEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
-    this.padGain = null;
+    this.comp = null;
+    this.noise = null;
     this.enabled = true;
     this.volume = 0.35;
     this.playing = false;
     this.stage = 0;
-    this.padOscs = [];
-    this.beatCount = 0;
+    this.contractCount = 0;
   }
   ensure() {
     if (!this.ctx) {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.comp = this.ctx.createDynamicsCompressor();
+      this.comp.threshold.value = -14; this.comp.knee.value = 14;
+      this.comp.ratio.value = 6; this.comp.attack.value = 0.003; this.comp.release.value = 0.2;
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.0001;
-      this.master.connect(this.ctx.destination);
-      this.padGain = this.ctx.createGain();
-      this.padGain.gain.value = 0.0001;
-      this.padGain.connect(this.master);
+      this.master.connect(this.comp).connect(this.ctx.destination);
+      const len = Math.floor(this.ctx.sampleRate * 2);
+      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
-  apply(s) { this.enabled = s.musicEnabled; this.volume = s.volume * 0.55; }
-  roots() { return [65.41, 73.42, 87.31]; } // C2 / D2 / F2
+  apply(s) { this.enabled = !!s.musicEnabled; this.volume = (s.volume ?? 0.6) * 0.72; }
+  mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
-  kick(t) {
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+  /* ---------- 音色合成 ---------- */
+  kick(t, v = 1) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(160, t);
-    o.frequency.exponentialRampToValueAtTime(45, t + 0.14);
-    g.gain.setValueAtTime(0.85, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.22);
-  }
-  hat(t, open = false) {
-    const len = Math.floor(this.ctx.sampleRate * (open ? 0.11 : 0.045));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource(); src.buffer = buf;
-    const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7200;
-    const g = this.ctx.createGain(); g.gain.value = open ? 0.14 : 0.085;
-    src.connect(hp).connect(g).connect(this.master); src.start(t);
-  }
-  bass(t, freq, dur) {
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.value = freq;
-    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+    o.frequency.setValueAtTime(170, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.1);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.95 * v, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.3);
+    const click = c.createBufferSource(); click.buffer = this.noise;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2200;
+    const cg = c.createGain(); cg.gain.setValueAtTime(0.22 * v, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.02);
+    click.connect(hp).connect(cg).connect(this.master); click.start(t); click.stop(t + 0.03);
+  }
+  clap(t, v = 1) {
+    const c = this.ctx;
+    [0, 0.012, 0.024].forEach((off, i) => {
+      const s = c.createBufferSource(); s.buffer = this.noise;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.8;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t + off);
+      g.gain.exponentialRampToValueAtTime((0.5 - i * 0.1) * v, t + off + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.05);
+      s.connect(bp).connect(g).connect(this.master); s.start(t + off); s.stop(t + off + 0.06);
+    });
+  }
+  hat(t, open = false, v = 1) {
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noise;
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7600;
+    const g = c.createGain(), dur = open ? 0.17 : 0.045;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime((open ? 0.15 : 0.09) * v, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(hp).connect(g).connect(this.master); s.start(t); s.stop(t + dur + 0.02);
+  }
+  bass(t, freq, dur, v = 1) {
+    const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator();
+    const g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'sawtooth'; o2.type = 'square';
+    o.frequency.value = freq; o2.frequency.value = freq / 2;
+    o.detune.value = -6; o2.detune.value = 6;
+    lp.type = 'lowpass'; lp.Q.value = 6;
+    lp.frequency.setValueAtTime(1300, t);
+    lp.frequency.exponentialRampToValueAtTime(320, t + Math.min(dur, 0.25));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3 * v, t + 0.012);
+    g.gain.setValueAtTime(0.3 * v, t + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(lp); o2.connect(lp); lp.connect(g).connect(this.master);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
+  }
+  stab(t, notes, dur, v = 1) {
+    const c = this.ctx;
+    notes.forEach((m, i) => {
+      const o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.value = this.mtof(m); o.detune.value = i % 2 ? 8 : -8;
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3000, t);
+      lp.frequency.exponentialRampToValueAtTime(900, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.11 * v, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(lp).connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+    });
+  }
+  arp(t, m, dur, v = 1) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'square'; o.frequency.value = this.mtof(m);
+    lp.type = 'lowpass'; lp.frequency.value = 2600;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07 * v, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(lp).connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   }
-  // 持续 pad 铺底，按关卡换音高
-  rebuildPad() {
-    if (!this.playing) return;
-    this.padOscs.forEach(o => { try { o.stop(); } catch (e) {} });
-    this.padOscs = [];
-    const root = this.roots()[this.stage] || this.roots()[0];
-    const t = this.ctx.currentTime;
-    [root * 4, root * 6, root * 8].forEach((f, i) => {
-      const o = this.ctx.createOscillator();
-      o.type = i === 0 ? 'sine' : 'triangle';
-      o.frequency.value = f;
-      const det = this.ctx.createOscillator();
-      det.type = 'triangle'; det.frequency.value = f * 1.005;
-      o.connect(this.padGain); det.connect(this.padGain);
-      o.start(t); det.start(t);
-      this.padOscs.push(o, det);
-    });
-    this.padGain.gain.cancelScheduledValues(t);
-    this.padGain.gain.setValueAtTime(this.padGain.gain.value, t);
-    this.padGain.gain.linearRampToValueAtTime(0.16, t + 0.8);
+  riser(t, dur) {
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noise;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(300, t);
+    bp.frequency.exponentialRampToValueAtTime(6500, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + dur * 0.82);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+    s.connect(bp).connect(g).connect(this.master); s.start(t); s.stop(t + dur + 0.08);
   }
-  // 每个「收紧」拍：底鼓 + 贝斯重音
-  onContract() {
-    if (!this.playing || !this.enabled) return;
-    const t = this.ctx.currentTime;
-    this.kick(t);
-    const root = this.roots()[this.stage] || this.roots()[0];
-    this.bass(t, this.beatCount % 4 === 0 ? root : root * 1.5, 0.22);
-    this.beatCount++;
+
+  // 三关和弦进行（MIDI 音高）：Am→F→G→Em / Dm→Bb→C→Am / F→C→G→Dm
+  chords() {
+    return [
+      [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]],
+      [[50, 53, 57], [46, 50, 53], [48, 52, 55], [57, 60, 64]],
+      [[53, 57, 60], [48, 52, 55], [55, 59, 62], [50, 53, 57]]
+    ][this.stage];
   }
-  // 每个「放松」拍：踩镲（第2关起加开镲）
-  onRelax() {
-    if (!this.playing || !this.enabled) return;
-    const t = this.ctx.currentTime;
-    this.hat(t, this.stage >= 1 && this.beatCount % 4 === 0);
+
+  // 在一个 phase 的时间窗里按 16 分网格铺满编曲
+  schedulePhase(kind, durMs) {
+    if (!this.playing || !this.enabled || !this.ctx) return;
+    const t0 = this.ctx.currentTime + 0.015;
+    const dur = Math.max(0.12, (durMs || 600) / 1000);
+    const targetStep = [0.115, 0.095, 0.125][this.stage] || 0.11;
+    const steps = Math.max(2, Math.min(24, Math.round(dur / targetStep)));
+    const st = dur / steps;
+    const prog = this.chords() || [[57, 60, 64]];
+    const chord = prog[this.contractCount % prog.length];
+    const energy = [0.85, 1.0, 1.08][this.stage] || 1;
+    const rootBass = this.mtof(chord[0] - 12);
+
+    if (kind === 'contract') {
+      this.kick(t0, energy);
+      this.stab(t0, chord, Math.min(0.5, dur * 0.85), energy);
+      this.bass(t0, rootBass, Math.min(0.3, st * 1.6), energy);
+      for (let i = 1; i < steps; i++) {
+        const t = t0 + i * st;
+        if (i % 2 === 0) this.hat(t, false, 0.85 * energy);
+        if (i % 4 === 0) this.bass(t, rootBass, Math.min(0.24, st * 1.5), 0.8 * energy);
+        else if (i % 4 === 2) this.bass(t, this.mtof(chord[0] - 12 + 7), Math.min(0.2, st * 1.2), 0.6 * energy);
+      }
+      if (dur > 0.9) this.kick(t0 + steps * st * 0.5, 0.8 * energy);
+      this.contractCount++;
+    } else {
+      this.clap(t0, energy);
+      this.hat(t0, this.stage > 0, energy);
+      const arpNotes = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[1] + 24];
+      const arpEvery = Math.max(1, Math.floor(steps / 4));
+      this.bass(t0, this.mtof(chord[0] - 12), Math.min(0.25, dur * 0.5), 0.5 * energy);
+      for (let i = 0; i < steps; i++) {
+        const t = t0 + i * st;
+        if (i % 2 === 1) this.hat(t, false, 0.6 * energy);
+        if (this.stage > 0 && i % arpEvery === 0) {
+          this.arp(t, arpNotes[(i + this.contractCount) % arpNotes.length], Math.min(0.18, st * 1.4), energy);
+        }
+      }
+    }
   }
+
+  onContract(durMs) { this.schedulePhase('contract', durMs || 800); }
+  onRelax(durMs) { this.schedulePhase('relax', durMs || 400); }
+
   start(stage) {
     if (!this.enabled) return;
     this.ensure();
-    this.stop();
-    this.stage = stage;
+    if (this.playing) this.stop(true);
+    this.stage = stage || 0;
+    this.contractCount = 0;
     this.playing = true;
-    this.beatCount = 0;
     const t = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(t);
     this.master.gain.setValueAtTime(0.0001, t);
-    this.master.gain.linearRampToValueAtTime(this.volume, t + 0.6);
-    this.rebuildPad();
+    this.master.gain.linearRampToValueAtTime(this.volume, t + 0.5);
+    this.riser(t, 0.9);
   }
   changeStage(i) {
     if (!this.playing) return;
     this.stage = i;
-    this.rebuildPad();
+    this.contractCount = 0;
+    if (this.enabled) this.riser(this.ctx.currentTime, 0.8);
   }
-  stop() {
+  stop(fast) {
     this.playing = false;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.padGain.gain.cancelScheduledValues(t);
-    this.padGain.gain.setValueAtTime(this.padGain.gain.value, t);
-    this.padGain.gain.linearRampToValueAtTime(0.0001, t + 0.25);
-    this.padOscs.forEach(o => { try { o.stop(t + 0.3); } catch (e) {} });
-    this.padOscs = [];
     this.master.gain.cancelScheduledValues(t);
-    this.master.gain.setValueAtTime(this.master.gain.value, t);
-    this.master.gain.linearRampToValueAtTime(0.0001, t + 0.3);
+    this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), t);
+    this.master.gain.exponentialRampToValueAtTime(0.0001, t + (fast ? 0.08 : 0.3));
   }
 }
 const music = new MusicEngine();
@@ -316,7 +394,7 @@ function doContract() {
   $('figureHint').textContent = '盆底收紧上提 ↑';
   $('btnPause').textContent = STAGES[stageIndex].action;
   sound.contract();
-  music.onContract();
+  music.onContract(STAGES[stageIndex].contract);
   animateBlockFill(STAGES[stageIndex].contract);
 }
 
@@ -328,7 +406,7 @@ function doRelax() {
   $('figureHint').textContent = '自然呼气放松 ↓';
   $('btnPause').textContent = STAGES[stageIndex].relaxAction;
   sound.relax();
-  music.onRelax();
+  music.onRelax(STAGES[stageIndex].relax);
   animateBlockFill(STAGES[stageIndex].relax);
 }
 
