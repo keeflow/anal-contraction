@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>提肛教练</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-stage="0">
+  <canvas id="particles"></canvas>
+  <div class="ambient ambient-1"></div>
+  <div class="ambient ambient-2"></div>
+
+  <div class="app">
+    <!-- Title bar -->
+    <header class="titlebar">
+      <div class="traffic-lights">
+        <button class="tl close" id="btnClose" title="关闭到托盘" aria-label="关闭"><svg viewBox="0 0 12 12"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg></button>
+        <button class="tl min" id="btnMin" title="最小化" aria-label="最小化"><svg viewBox="0 0 12 12"><path d="M3 6h6"/></svg></button>
+        <button class="tl zoom" id="btnZoom" title="缩放 / 全屏" aria-label="缩放"><svg viewBox="0 0 12 12"><path class="zoom-plus" d="M6 3v6M3 6h6"/><path class="zoom-minus" d="M3 6h6"/></svg></button>
+      </div>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">工位微练</span>
+        <span class="brand-sep">·</span>
+        <span class="brand-sub">提肛教练</span>
+      </div>
+      <div class="titlebar-right">
+        <div class="clock" id="clock">00:00</div>
+      </div>
+    </header>
+
+    <!-- IDLE SCREEN -->
+    <section class="screen screen-idle active" id="screenIdle">
+      <div class="idle-hero">
+        <div class="orbit">
+          <div class="orbit-ring ring-a"></div>
+          <div class="orbit-ring ring-b"></div>
+          <div class="orbit-core">
+            <svg viewBox="0 0 64 64" class="core-icon" aria-hidden="true">
+              <path d="M32 46V22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+              <path d="M22 32l10-10 10 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20 50h24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+        <div class="idle-kicker">久坐党的隐蔽保养</div>
+        <h1 class="idle-title">工位隐蔽<br /><em>提肛练</em></h1>
+        <p class="idle-desc">表面稳如泰山，其实正在悄悄完成今日核心保养。<br />每天 1 分钟，坐着就能练。</p>
+      </div>
+
+      <div class="idle-features">
+        <div class="feature"><span class="f-num">50</span><span class="f-label">次 / 全程</span></div>
+        <div class="feature"><span class="f-num">03</span><span class="f-label">关递进</span></div>
+        <div class="feature"><span class="f-num">58s</span><span class="f-label">约用时</span></div>
+      </div>
+
+      <button class="start-btn" id="btnStart">
+        <span class="start-glow"></span>
+        <span class="start-icon">▶</span>
+        <span>开始锻炼</span>
+      </button>
+      <button class="text-btn" id="btnOpenSettingsIdle">提醒与音效设置 <span>›</span></button>
+      <div class="idle-stats" id="idleStats"></div>
+    </section>
+
+    <!-- SESSION SCREEN -->
+    <section class="screen screen-session" id="screenSession">
+      <div class="stage-tabs">
+        <div class="stage-tab" data-tab="0"><span class="tab-idx">01</span><span class="tab-name">慢收</span><i></i></div>
+        <div class="stage-tab" data-tab="1"><span class="tab-idx">02</span><span class="tab-name">快提</span><i></i></div>
+        <div class="stage-tab" data-tab="2"><span class="tab-idx">03</span><span class="tab-name">保持</span><i></i></div>
+      </div>
+
+      <div class="stage-badge" id="stageBadge">第1关 · 慢收蓄力</div>
+
+      <div class="counter-wrap">
+        <div class="counter"><span id="counterNum">01</span><span class="counter-total">/ 50</span></div>
+        <div class="instruction" id="instruction">向上收紧 · 保持住 ↑</div>
+        <div class="rhythm-hint" id="rhythmHint">节奏：第1拍收紧保持 · 第2拍放松</div>
+      </div>
+
+      <div class="track-wrap">
+        <div class="track-label">极简呼吸提肛轨</div>
+        <div class="track">
+          <div class="track-line"></div>
+          <div class="track-block" id="trackBlock">
+            <div class="block-fill" id="blockFill"></div>
+            <span class="block-text" id="blockText">收紧 · 保持</span>
+          </div>
+          <div class="track-marker marker-up"></div>
+          <div class="track-marker marker-down"></div>
+        </div>
+        <div class="track-caption">方块落线向上收紧 · 长条持续保持</div>
+      </div>
+
+      <div class="figure-wrap">
+        <div class="figure-hint" id="figureHint">盆底收紧上提 ↑</div>
+        <svg viewBox="0 0 220 150" class="figure" aria-hidden="true">
+          <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--accent)" stop-opacity="0.55"/>
+              <stop offset="1" stop-color="var(--accent)" stop-opacity="0.08"/>
+            </linearGradient>
+          </defs>
+          <line x1="20" y1="132" x2="200" y2="132" class="fig-floor"/>
+          <path d="M150 60h44v72h-44" class="fig-desk"/>
+          <path d="M150 60l30 0" class="fig-desk-top"/>
+          <path d="M160 60l10-12" class="fig-laptop"/>
+          <circle cx="78" cy="46" r="13" class="fig-head"/>
+          <path d="M78 60v34" class="fig-body"/>
+          <path d="M78 66l34 8" class="fig-arm"/>
+          <path d="M78 94l-2 26 24 0" class="fig-leg"/>
+          <path d="M78 94l26 4 10 22" class="fig-leg2"/>
+          <path d="M70 132h34" class="fig-chair"/>
+          <path d="M72 132v-30" class="fig-chairback"/>
+          <g class="pelvic">
+            <circle cx="86" cy="96" r="16" class="pelvic-ring"/>
+            <path d="M86 103v-14m-6 6l6-6 6 6" class="pelvic-arrow"/>
+          </g>
+        </svg>
+        <div class="figure-note">· 外表不动 · 隐蔽偷练</div>
+      </div>
+
+      <button class="action-pill" id="btnPause">向上收紧 · 保持住 ↑</button>
+
+      <div class="session-footer">
+        <span>隐藏提肛：改善久坐循环 · 养护盆底核心</span>
+      </div>
+
+      <button class="quit-session" id="btnQuitSession">结束本次</button>
+    </section>
+
+    <!-- COMPLETE SCREEN -->
+    <section class="screen screen-complete" id="screenComplete">
+      <div class="complete-badge">今日打卡完成</div>
+      <div class="complete-ring">
+        <svg viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="52" class="cr-bg"/>
+          <circle cx="60" cy="60" r="52" class="cr-fg" id="crFg"/>
+        </svg>
+        <div class="complete-check">✓</div>
+      </div>
+      <h2 class="complete-title">稳如泰山 ✓</h2>
+      <p class="complete-desc">50 次全部完成，盆底核心已激活。<br />不动声色地保养完毕。</p>
+      <div class="complete-stats" id="completeStats"></div>
+      <button class="start-btn small" id="btnAgain"><span class="start-glow"></span><span>再来一次</span></button>
+      <button class="text-btn" id="btnBackIdle">返回首页</button>
+    </section>
+
+    <!-- SETTINGS PANEL -->
+    <div class="settings-overlay" id="settingsOverlay">
+      <div class="settings-panel">
+        <div class="settings-head">
+          <h2>提醒与音效</h2>
+          <button class="settings-close" id="btnCloseSettings">×</button>
+        </div>
+        <div class="settings-body">
+          <label class="row toggle-row">
+            <div class="row-text"><div class="row-title">定时提醒</div><div class="row-sub">到点弹系统通知，提醒你练一练</div></div>
+            <input type="checkbox" id="setReminder" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text"><div class="row-title">提醒间隔</div><div class="row-sub">每隔多久提醒一次</div></div>
+            <select id="setInterval" class="select">
+              <option value="30">30 分钟</option>
+              <option value="45">45 分钟</option>
+              <option value="60">60 分钟</option>
+              <option value="90">90 分钟</option>
+              <option value="120">120 分钟</option>
+            </select>
+          </label>
+          <button class="test-btn" id="btnTestNotify">发送一次测试提醒</button>
+          <div class="divider"></div>
+          <label class="row toggle-row">
+            <div class="row-text"><div class="row-title">音效</div><div class="row-sub">收紧 / 放松 / 关卡切换提示音</div></div>
+            <input type="checkbox" id="setSound" class="switch" />
+          </label>
+          <label class="row toggle-row">
+            <div class="row-text"><div class="row-title">卡点背景音乐</div><div class="row-sub">跟随收紧/放松节拍的电子鼓点</div></div>
+            <input type="checkbox" id="setMusic" class="switch" />
+          </label>
+          <label class="row">
+            <div class="row-text"><div class="row-title">音量</div><div class="row-sub">音乐与提示音响度</div></div>
+            <input type="range" id="setVolume" class="range" min="0" max="100" />
+          </label>
+          <div class="divider"></div>
+          <label class="row toggle-row">
+            <div class="row-text"><div class="row-title">在 Dock 显示图标</div><div class="row-sub">关闭后仅在顶部状态栏常驻</div></div>
+            <input type="checkbox" id="setDock" class="switch" />
+          </label>
+          <label class="row toggle-row">
+            <div class="row-text"><div class="row-title">登录时启动</div><div class="row-sub">开机后自动在后台运行</div></div>
+            <input type="checkbox" id="setLaunch" class="switch" />
+          </label>
+        </div>
+        <div class="settings-foot">
+          <button class="save-btn" id="btnSaveSettings">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

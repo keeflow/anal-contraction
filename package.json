@@ -1,0 +1,40 @@
+{
+  "name": "tigang-coach",
+  "version": "1.0.0",
+  "description": "工位隐蔽提肛跟练 · Mac 桌面应用",
+  "main": "main.js",
+  "author": "工位一分钟",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac"
+  },
+  "build": {
+    "appId": "com.tigang.coach",
+    "productName": "提肛教练",
+    "mac": {
+      "category": "public.app-category.healthcare-fitness",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] }
+      ],
+      "icon": "assets/icon.icns"
+    },
+    "dmg": {
+      "contents": [
+        { "x": 130, "y": 220 },
+        { "x": 410, "y": 220, "type": "link", "path": "/Applications" }
+      ],
+      "window": { "width": 540, "height": 380 }
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^24.13.3"
+  }
+}

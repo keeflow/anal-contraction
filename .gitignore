@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+
+# macOS
+.DS_Store
+
+# 测试残留 / 本地工作数据
+/app.js
+*.miora
+.workbuddy/
+assets/icon.iconset/
