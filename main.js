@@ -115,9 +115,17 @@ function updateTrayTitle() {
 }
 
 function createTray() {
-  const iconPath = path.join(__dirname, 'assets', 'trayTemplate.png');
-  if (!fs.existsSync(iconPath)) return;
-  const icon = nativeImage.createFromPath(iconPath);
+  const icon1x = path.join(__dirname, 'assets', 'trayTemplate.png');
+  if (!fs.existsSync(icon1x)) return;
+  // 1x = 18×18 (18pt)，2x = 36×36。显式声明 scale factor，
+  // macOS 才会按 18pt 显示，与其他菜单栏 App 图标一致（否则 32px 图会被当成 32pt 偏大）。
+  const icon = nativeImage.createFromPath(icon1x);
+  const icon2xPath = path.join(__dirname, 'assets', 'trayTemplate@2x.png');
+  if (fs.existsSync(icon2xPath)) {
+    icon.addRepresentation({ scaleFactor: 1, buffer: fs.readFileSync(icon1x) });
+    icon.addRepresentation({ scaleFactor: 2, buffer: fs.readFileSync(icon2xPath) });
+  }
+  icon.setTemplateImage(true);
   tray = new Tray(icon);
   buildTrayMenu();
   updateTrayTitle();
